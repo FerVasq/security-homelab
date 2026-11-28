@@ -110,6 +110,121 @@ awareness that probing is still happening, even when it cannot succeed.
 
 ![Hydra rejected during SSH protocol negotiation, no password submitted](evidence/hydra-blocked-after-hardening.png)
 
+### Hardening applied: fail2ban
+
+SSH key-only authentication eliminated the brute-force vulnerability, but it 
+also removed visibility: an attacker probing the server now fails silently, 
+with no log entry generated at all (see the "prevention vs. detection" 
+finding above). fail2ban was added to restore detection and automatic 
+response for repeated connection attempts, even when they can no longer 
+succeed.
+
+**Setup:**
+```
+sudo apt install fail2ban -y
+```
+
+**Configuration** (`/etc/fail2ban/jail.local`):
+```ini
+[sshd]
+enabled = true
+port = ssh
+filter = sshd[mode=aggressive, publickey=any]
+logpath = /var/log/auth.log
+maxretry = 3
+bantime = 600
+findtime = 120
+```
+
+**Finding: fail2ban ignores publickey failures by default.** The first test, 
+connecting from Kali with no valid key, produced zero bans even after 5 
+failed attempts. Investigating fail2ban's own `sshd.conf` filter revealed a 
+`publickey = nofail` default: fail2ban's maintainers assume key-based auth 
+is secure enough that rejected key attempts don't warrant a ban, since 
+brute-forcing a key is computationally infeasible. This default made sense 
+for the threat model fail2ban normally protects (password auth), but it 
+meant our key-only setup had no fail2ban protection at all until explicitly 
+overridden with `publickey=any` (and `mode=aggressive`, to also catch the 
+`[preauth]` connection-closed patterns OpenSSH logs for rejected keys, 
+rather than only the older "Failed publickey for..." line format).
+
+**Re-test:** with the corrected config, 5 connection attempts with no valid 
+key from Kali triggered a ban after the 3rd attempt. The 4th and 5th 
+attempts were refused outright (`Connection refused`, confirmed via 
+`fail2ban-client status sshd` showing `10.10.10.144` banned).
+
+### Getting fail2ban's ban events into Wazuh
+
+fail2ban's own ban action was confirmed working via `fail2ban-client status` 
+and its local log file, but it wasn't visible in Wazuh at all initially, a 
+second, separate integration problem from the ban itself working.
+
+**Finding: fail2ban's default log format breaks Wazuh's pre-decoder.** 
+`/var/log/fail2ban.log` uses a non-standard timestamp (`2026-11-28 
+22:05:13,349`, comma-separated milliseconds) and includes no hostname field. 
+Wazuh's generic syslog pre-decoder expects `timestamp hostname program[pid]: 
+message`, and silently failed to extract a usable `program_name` from this 
+format, every custom decoder attempted against it (prematch-only, anchored 
+with `^`, with and without a declared `type`) failed to match, because the 
+pre-decoding step itself had already failed to structure the line correctly.
+
+**Fix:** rather than writing an increasingly complex custom pre-decoder, 
+fail2ban was reconfigured to log through syslog instead of its own file 
+(`/etc/fail2ban/fail2ban.conf`: `logtarget = SYSLOG`). This gave its 
+messages a standard syslog header for free, confirmed in 
+`/var/log/syslog`:
+```
+2026-11-28T22:30:47.638422+00:00 internal fail2ban.actions[5933]: NOTICE [sshd] Ban 10.10.10.144
+```
+
+**A second subtlety:** even with proper syslog structure, the custom decoder 
+still didn't match until the `<program_name>` pattern was changed from an 
+escaped regex (`fail2ban\.actions`) to a literal string (`fail2ban.actions`). 
+Unlike `<prematch>` and `<regex>`, which are true regex fields, Wazuh's 
+`<program_name>` match behaves as a literal string comparison, a backslash 
+escape character was itself breaking the match.
+
+**Final working decoder and rule:**
+```xml
+<decoder name="fail2ban">
+  <program_name>fail2ban.actions</program_name>
+  <prematch>Ban</prematch>
+  <regex>Ban (\S+)</regex>
+  <order>srcip</order>
+</decoder>
+```
+```xml
+<group name="fail2ban,">
+  <rule id="100102" level="8">
+    <decoded_as>fail2ban</decoded_as>
+    <description>fail2ban banned IP $(srcip) after repeated failed SSH attempts</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>fail2ban,authentication_failures,</group>
+  </rule>
+</group>
+```
+
+Reusable copies of these configs: [fail2ban-jail.local](../configs/fail2ban-jail.local), 
+[fail2ban-decoder.xml](../configs/fail2ban-decoder.xml), 
+[fail2ban-rule.xml](../configs/fail2ban-rule.xml)
+
+### Result
+
+Triggering a fresh ban (3+ failed key attempts from Kali) produced a correctly 
+decoded, correctly ruled, MITRE-tagged alert in Wazuh: **T1110 (Brute Force)**, 
+`fail2ban banned IP 10.10.10.144 after repeated failed SSH attempts`.
+
+**Evidence:**
+
+![fail2ban ban event detected by Wazuh, correctly tagged T1110 Brute Force](evidence/wazuh-fail2ban-detected.png)
+
+This closes the full loop on the hardening story: SSH key-only auth removed 
+the vulnerability, fail2ban restored detection and automatic response, and 
+a working custom Wazuh integration now surfaces that detection in the same 
+dashboard as every other alert in this project.
+
 ## Test 3: Web scan against dmz-web (Nikto)
 
 **Command:** `nikto -h http://10.10.30.10`
