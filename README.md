@@ -2,7 +2,7 @@
 
 Segmented virtual enterprise lab for practicing attack, detection, and hardening. Built in VMware Workstation as a self-directed project.
 
-**Status:** In progress (started November 24, 2026)
+**Status:** Core project complete (built November 24–28, 2026). See Known Gaps and Future Work below for planned extensions.
 
 ## Goals
 - Build a segmented network with a firewall separating attacker, internal, and DMZ zones
