@@ -108,7 +108,7 @@ awareness that probing is still happening, even when it cannot succeed.
 
 **Evidence:**
 
-![Hydra rejected during SSH protocol negotiation, no password submitted](evidence/kali-hydra-blocked-after-hardening.png)
+![Hydra rejected during SSH protocol negotiation, no password submitted](evidence/hydra-blocked-after-hardening.png)
 
 ## Test 3: Web scan against dmz-web (Nikto)
 
