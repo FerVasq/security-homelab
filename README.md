@@ -25,19 +25,26 @@ The three lab zones are isolated VMware networks. Only the OPNsense WAN connects
 ## Tools
 VMware Workstation, OPNsense, Ubuntu Server 24.04, Kali Linux, Wazuh, Nmap, Hydra
 
+## Safety
+This lab is isolated and only attacks machines I built. No credentials, keys, or real IPs are committed to this repo.
+
 ## Results
 
 **Segmentation tests:** firewall rules were tested from Kali and ubuntu-srv, and all six tests passed. See [docs/segmentation-tests.md](docs/segmentation-tests.md).
 
 **Attack and detection tests:** three attacks tested against ubuntu-srv and dmz-web (Nmap scan, SSH brute force, web vulnerability scan). Two were detected entirely by Wazuh's default rules with full MITRE ATT&CK mapping; the third (network scanning) required a custom decoder and correlation rule, also built and documented. See [docs/attack-detection-tests.md](docs/attack-detection-tests.md).
 
-**Attack and detection results** (in progress):
+**Attack and detection results:**
 
-| Attack | Technique (MITRE ATT&CK) | Detected before hardening? | Detected after? |
-|--------|--------------------------|----------------------------|-----------------|
-| Nmap scan | [T1046] | [ ] | [ ] |
-| SSH brute force | [T1110] | [ ] | [ ] |
-| [add more] | | | |
+| Attack | Technique (MITRE ATT&CK) | Detected before hardening? | Detected/handled after hardening? |
+|--------|--------------------------|------------------------------|------------------------------------|
+| Nmap scan (-sV -A) | T1046 | No (OPNsense blocked it before it reached the host) | Yes, custom Wazuh rule built to detect it via ufw logs |
+| SSH brute force (Hydra) | T1110.001, T1021.004 | Yes, auto-detected and MITRE-tagged by default Wazuh rules | N/A, vulnerability eliminated (SSH key-only auth); fail2ban now bans repeated connection attempts, detected via a second custom Wazuh rule (T1110) |
+| Web scan (Nikto) | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes, across 8+ distinct rule types, auto-MITRE-tagged | Not yet hardened (see Known Gaps) |
+
+See [docs/attack-detection-tests.md](docs/attack-detection-tests.md) for 
+full command output, Wazuh evidence screenshots, and the debugging story 
+behind both custom rules.
 
 **Summary:** The three lab zones are isolated VMware networks. Only the OPNsense WAN connects out, through VMware NAT.
 
@@ -67,5 +74,35 @@ VMware Workstation, OPNsense, Ubuntu Server 24.04, Kali Linux, Wazuh, Nmap, Hydr
 
 - **Ubuntu cloud-init overrides sshd_config:** disabling PasswordAuthentication in /etc/ssh/sshd_config had no effect at first, Ubuntu's cloud-init had dropped an override file at /etc/ssh/sshd_config.d/50-cloud-init.conf explicitly setting PasswordAuthentication yes, which takes precedence. The fix required editing that file instead.
 
-## Safety
-This lab is isolated and only attacks machines I built. No credentials, keys, or real IPs are committed to this repo.
+## Known gaps and future work
+
+Hardening in this project was applied where a vulnerability was actually 
+demonstrated, rather than uniformly across every system. This mirrors how 
+real prioritization tends to work (fix what's proven exploitable first), 
+but it does mean the lab is not uniformly hardened:
+
+- **ubuntu-srv (hardened):** SSH key-only authentication and fail2ban were 
+  added after Hydra successfully demonstrated brute-force risk against it. 
+  Both changes were verified against a re-run of the same attack.
+- **dmz-web (not yet hardened):** Nikto's scan identified an outdated nginx 
+  version (1.24.0, current is 1.31.3) and 8 missing security headers (CSP, 
+  HSTS, X-Frame-Options, and others). SSH on this host is also still 
+  password-based. These remain open items for a future session.
+- **wazuh and OPNsense:** neither was attack-tested directly in this 
+  project. Wazuh served purely as the detection layer; OPNsense's 
+  segmentation rules were built and verified (see 
+  [docs/segmentation-tests.md](docs/segmentation-tests.md)), but general 
+  firewall hardening (admin credential review, disabling unused services, 
+  etc.) wasn't in scope here.
+
+**Natural next steps**, in rough priority order:
+1. Harden dmz-web: update nginx, add the missing security headers, move SSH 
+   to key-only auth there too
+2. Attack-test the Wazuh and OPNsense hosts themselves, not just the 
+   endpoints they protect
+3. Build the planned Windows Server / Active Directory VM, to extend the 
+   lab beyond Linux-only targets
+4. Use the attack data already generated here (Nmap, Hydra, Nikto traffic 
+   and the resulting Wazuh alerts) as a labeled dataset for a follow-up 
+   machine learning project comparing rule-based detection against an 
+   ML-based classifier
