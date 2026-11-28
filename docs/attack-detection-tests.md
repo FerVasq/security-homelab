@@ -225,6 +225,14 @@ the vulnerability, fail2ban restored detection and automatic response, and
 a working custom Wazuh integration now surfaces that detection in the same 
 dashboard as every other alert in this project.
 
+
+### Note: dmz-web was not hardened in this phase
+
+Hardening in this round of testing focused on ubuntu-srv (SSH key-only auth, 
+fail2ban). dmz-web's nginx version and missing security headers (identified 
+in Test 3) remain unaddressed, a natural next hardening target for a future 
+session.
+
 ## Test 3: Web scan against dmz-web (Nikto)
 
 **Command:** `nikto -h http://10.10.30.10`
