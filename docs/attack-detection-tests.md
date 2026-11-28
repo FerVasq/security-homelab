@@ -381,17 +381,17 @@ matched the logtest behavior exactly.
 
 ## Summary
 
-| Attack | Target | Technique(s) | Detected by default rules? | Detected after custom rule? |
-|---|---|---|---|---|
-| Nmap scan (-sV -A) | ubuntu-srv | T1046 (Network Service Discovery) | No — blocked upstream by OPNsense, never reached the host | **Yes** — custom ufw decoder + correlation rule (Test 4) |
-| SSH brute force (Hydra) | ubuntu-srv | T1110.001, T1021.004 | Yes — default Wazuh rule, auto-MITRE-tagged | N/A (already detected) |
-| Web scan (Nikto) | dmz-web | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes — default Wazuh rules across 8+ distinct rule types, auto-MITRE-tagged | N/A (already detected) |
+| Attack | Target | Technique(s) | Detected by default rules? | Hardening applied | Result after hardening |
+|---|---|---|---|---|---|
+| Nmap scan (-sV -A) | ubuntu-srv | T1046 | No (blocked upstream by OPNsense) | N/A | Custom rule built (Test 4), detects via ufw logs, T1046 tagged |
+| SSH brute force (Hydra) | ubuntu-srv | T1110.001, T1021.004 | Yes, auto-tagged | SSH key-only auth + fail2ban | Brute force impossible (no password to guess); repeated probing detected and auto-banned by fail2ban, surfaced in Wazuh as T1110 |
+| Web scan (Nikto) | dmz-web | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes, across 8+ rule types | Not yet applied | Unchanged (known gap, see Known Gaps section) |
 
-Two of the three attacks were caught by Wazuh's default ruleset with no 
-configuration needed, demonstrating strong out-of-the-box coverage for 
-authentication and web-layer attacks. The one gap (network-level 
-reconnaissance against a host whose traffic is already blocked upstream) 
-required a custom decoder and correlation rule, built in Test 4, to close. 
-That exercise also surfaced a genuine Wazuh quirk (custom decoders needing 
-an explicit `<parent>` relationship to take priority over built-in ones for 
-the same `program_name`), documented in the Challenges section below.
+Two of three attacks were detected by Wazuh's default ruleset with no 
+configuration needed. The one gap (network reconnaissance) was closed with 
+a custom decoder and rule. The SSH brute-force finding went a step further: 
+rather than only detecting the attack, the underlying vulnerability was 
+eliminated through key-only authentication, with fail2ban and a second 
+custom Wazuh rule restoring detection for the attack attempts that remain 
+possible (connection probing) even though credential brute-forcing no 
+longer is.
