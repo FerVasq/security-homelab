@@ -64,6 +64,8 @@ VMware Workstation, OPNsense, Ubuntu Server 24.04, Kali Linux, Wazuh, Nmap, Hydr
 - **Host-only routing only covers directly-connected segments:** the laptop can reach Internal (VMnet3) directly since it has a host adapter there, but has no route to DMZ (VMnet4) since that adapter is intentionally disconnected for isolation. Pings and SSH to dmz-web from the laptop failed with no firewall log entry at all, confirming the packets never left the laptop. Rather than add a static route (which would undermine the isolation), management of DMZ/Attacker hosts is done from Kali instead, which already has firewall-permitted access.
 
 - **Custom Wazuh decoders need explicit parent relationships:** building a custom decoder for ufw firewall logs initially failed silently, Wazuh kept matching events against its built-in generic `kernel` decoder instead of mine, with no error shown. The fix was declaring my decoder as a child (`<parent>kernel</parent>`) rather than competing with the built-in one on the same `program_name`. A second false alarm came from checking in the wrong place: `wazuh-logtest` confirmed the rule logic worked, but live traffic produced no visible alerts until I enabled `<logall>yes</logall>` on the manager and confirmed via `archives.log` that events were in fact arriving correctly the whole time.
-  
+
+- **Ubuntu cloud-init overrides sshd_config:** disabling PasswordAuthentication in /etc/ssh/sshd_config had no effect at first, Ubuntu's cloud-init had dropped an override file at /etc/ssh/sshd_config.d/50-cloud-init.conf explicitly setting PasswordAuthentication yes, which takes precedence. The fix required editing that file instead.
+
 ## Safety
 This lab is isolated and only attacks machines I built. No credentials, keys, or real IPs are committed to this repo.
