@@ -280,6 +280,41 @@ all without any custom rule configuration.
 
 ![Filtered view of alerts with MITRE mapping, showing the variety of rule descriptions and techniques](evidence/wazuh-web-scan-rule-breakdown.png)
 
+### Hardening applied: nginx update and security headers
+
+Based on Test 3's findings, dmz-web's nginx was upgraded and the missing 
+security headers were added.
+
+**nginx upgrade:** Ubuntu 24.04's default repo caps nginx at 1.24.0 
+regardless of `apt upgrade`. Installing from nginx's official repository 
+instead brought it to 1.30.8 (current mainline at the time of testing).
+
+**Security headers** added globally in `/etc/nginx/nginx.conf`:
+```nginx
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+add_header Content-Security-Policy "default-src 'self'" always;
+```
+
+HSTS (`Strict-Transport-Security`) was deliberately left out: that header 
+instructs browsers to always use HTTPS, and dmz-web only serves HTTP. Adding 
+it without TLS configured would be incorrect and could break access; it's 
+noted as a prerequisite for a future HTTPS setup rather than added now.
+
+**Re-test:** `curl -I` confirmed all five headers are sent. A full Nikto 
+re-scan dropped from 8 findings to 2, the remaining items being the expected 
+missing HSTS (no TLS configured) and a minor version-string flag (Nikto's 
+database flags 1.30.8 as outdated against 1.31.3, both are current mainline 
+releases).
+
+**Evidence:**
+
+![curl showing all five security headers present after hardening](evidence/kali-dmz-web-headers-after-hardening.png)
+
+![Nikto re-scan showing findings reduced from 8 to 2](evidence/kali-nikto-after-hardening.png)
+
 ## Test 4: Custom rule for Nmap/port-scan detection (addressing the Test 1 gap)
 
 Test 1 showed that OPNsense blocks Nmap scans before they reach ubuntu-srv, so 
@@ -383,13 +418,10 @@ matched the logtest behavior exactly.
 |---|---|---|---|---|---|
 | Nmap scan (-sV -A) | ubuntu-srv | T1046 | No (blocked upstream by OPNsense) | N/A | Custom rule built (Test 4), detects via ufw logs, T1046 tagged |
 | SSH brute force (Hydra) | ubuntu-srv | T1110.001, T1021.004 | Yes, auto-tagged | SSH key-only auth + fail2ban | Brute force impossible (no password to guess); repeated probing detected and auto-banned by fail2ban, surfaced in Wazuh as T1110 |
-| Web scan (Nikto) | dmz-web | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes, across 8+ rule types | Not yet applied | Unchanged (known gap, see Known Gaps section) |
+| Web scan (Nikto) | dmz-web | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes, across 8+ rule types | nginx updated (1.24.0 → 1.30.8); 5 security headers added | Nikto findings reduced from 8 to 2 (remaining: HSTS, which requires HTTPS not yet configured; a minor version-string flag) |
 
-Two of three attacks were detected by Wazuh's default ruleset with no 
-configuration needed. The one gap (network reconnaissance) was closed with 
-a custom decoder and rule. The SSH brute-force finding went a step further: 
-rather than only detecting the attack, the underlying vulnerability was 
-eliminated through key-only authentication, with fail2ban and a second 
-custom Wazuh rule restoring detection for the attack attempts that remain 
-possible (connection probing) even though credential brute-forcing no 
-longer is.
+All three targets were tested, all three were detected or explained, and two 
+of the three were actively hardened based on their findings (dmz-web's web 
+server and ubuntu-srv's SSH service). The one remaining gap, OPNsense and 
+Wazuh themselves not being attack-tested, plus HTTPS/TLS not yet configured 
+on dmz-web, are tracked in the README's Known Gaps section.
