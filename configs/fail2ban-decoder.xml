@@ -1,0 +1,7 @@
+<!-- Added to wazuh manager's /var/ossec/etc/decoders/local_decoder.xml -->
+<decoder name="fail2ban">
+  <program_name>fail2ban.actions</program_name>
+  <prematch>Ban</prematch>
+  <regex>Ban (\S+)</regex>
+  <order>srcip</order>
+</decoder>
