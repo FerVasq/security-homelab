@@ -344,8 +344,6 @@ scan-like patterns.
 
 ### Result
 
-### Result
-
 Injecting 10 blocked-connection log lines from one source IP within 10 seconds 
 triggered rule 100100 ten times and rule 100101 once, correctly tagged with 
 **T1046 (Network Service Discovery)**.
