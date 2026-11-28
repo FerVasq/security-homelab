@@ -59,6 +59,57 @@ needed for this detection.
 
 ![Wazuh detecting the SSH brute force attempt, showing rule details and MITRE mapping](evidence/wazuh-ssh-bruteforce-detected.png)
 
+### Hardening applied: SSH key-only authentication
+
+Based on Test 2's results, password authentication was disabled on ubuntu-srv 
+and replaced with SSH key-based login only.
+
+**Changes made:**
+1. Generated a dedicated ed25519 key pair for this host
+2. Installed the public key to `~/.ssh/authorized_keys`
+3. Set `PasswordAuthentication no` in sshd config
+
+**Gotcha:** the change initially had no effect. Ubuntu's cloud-init had 
+dropped an override file at `/etc/ssh/sshd_config.d/50-cloud-init.conf` 
+explicitly setting `PasswordAuthentication yes`, which takes precedence 
+over the main `sshd_config`. The fix required editing that override file 
+instead.
+
+### Re-test: Hydra after hardening
+
+**Command:** `hydra -l internal -P /tmp/passlist.txt ssh://10.10.20.10`
+
+**Result:** Hydra's connection is rejected immediately during SSH's 
+authentication-method negotiation: `does not support password authentication 
+(method reply 4)`. No password is ever submitted.
+
+**Wazuh detection:** 0 alerts, confirmed consistent across repeated runs. 
+This differs meaningfully from the Nmap test's "0 alerts" result: there, 
+traffic reached the firewall and was logged there, just not by Wazuh's 
+host-based rules. Here, no log exists anywhere, because no authentication 
+attempt actually occurs for sshd to log. The rejection happens at the 
+protocol level, before the point any system would normally record it.
+
+**Finding: prevention vs. detection, a real tradeoff**
+
+Disabling password authentication eliminates the vulnerability outright: 
+brute force cannot succeed, because there is no password to guess, 
+regardless of attempts. This is a stronger guarantee than detection alone, 
+which only flags an attack that might otherwise succeed if missed.
+
+The cost is visibility. Before hardening, Wazuh generated 10 alerts and a 
+MITRE-tagged signal every time Hydra ran, clear evidence an attacker was 
+actively probing the server. After hardening, the same attacker bounces off 
+silently, with no indication in any log that an attempt occurred at all. 
+A mature security posture treats prevention and detection as complementary, 
+not substitutes: prevention closes the vulnerability, but a separate layer 
+(such as fail2ban watching connection patterns) is needed to restore 
+awareness that probing is still happening, even when it cannot succeed.
+
+**Evidence:**
+
+![Hydra rejected during SSH protocol negotiation, no password submitted](evidence/kali-hydra-blocked-after-hardening.png)
+
 ## Test 3: Web scan against dmz-web (Nikto)
 
 **Command:** `nikto -h http://10.10.30.10`
