@@ -1,0 +1,9 @@
+<!-- Added to ubuntu-srv's /etc/fail2ban/jail.local -->
+[sshd]
+enabled = true
+port = ssh
+filter = sshd[mode=aggressive, publickey=any]
+logpath = /var/log/auth.log
+maxretry = 3
+bantime = 600
+findtime = 120
