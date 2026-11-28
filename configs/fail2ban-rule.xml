@@ -1,0 +1,13 @@
+<!-- Added to wazuh manager's /var/ossec/etc/rules/local_rules.xml -->
+<group name="fail2ban,">
+
+  <rule id="100102" level="8">
+    <decoded_as>fail2ban</decoded_as>
+    <description>fail2ban banned IP $(srcip) after repeated failed SSH attempts</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>fail2ban,authentication_failures,</group>
+  </rule>
+
+</group>
