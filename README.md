@@ -40,7 +40,7 @@ This lab is isolated and only attacks machines I built. No credentials, keys, or
 |--------|--------------------------|------------------------------|------------------------------------|
 | Nmap scan (-sV -A) | T1046 | No (OPNsense blocked it before it reached the host) | Yes, custom Wazuh rule built to detect it via ufw logs |
 | SSH brute force (Hydra) | T1110.001, T1021.004 | Yes, auto-detected and MITRE-tagged by default Wazuh rules | N/A, vulnerability eliminated (SSH key-only auth); fail2ban now bans repeated connection attempts, detected via a second custom Wazuh rule (T1110) |
-| Web scan (Nikto) | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes, across 8+ distinct rule types, auto-MITRE-tagged | Not yet hardened (see Known Gaps) |
+| Web scan (Nikto) | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes, across 8+ distinct rule types, auto-MITRE-tagged | nginx updated (1.24.0 → 1.30.8); 6 security headers added, including HSTS after HTTPS/TLS was configured; Nikto findings reduced from 8 to 2 (both remaining items are expected/cosmetic: a self-signed cert hostname mismatch, and a minor version-string flag) |
 
 See [docs/attack-detection-tests.md](docs/attack-detection-tests.md) for 
 full command output, Wazuh evidence screenshots, and the debugging story 
@@ -84,10 +84,14 @@ but it does mean the lab is not uniformly hardened:
 - **ubuntu-srv (hardened):** SSH key-only authentication and fail2ban were 
   added after Hydra successfully demonstrated brute-force risk against it. 
   Both changes were verified against a re-run of the same attack.
-- **dmz-web (not yet hardened):** Nikto's scan identified an outdated nginx 
-  version (1.24.0, current is 1.31.3) and 8 missing security headers (CSP, 
-  HSTS, X-Frame-Options, and others). SSH on this host is also still 
-  password-based. These remain open items for a future session.
+  
+- **dmz-web (hardened):** nginx was updated (1.24.0 → 1.30.8), and all 6 
+  recommended security headers were added, including HSTS once HTTPS/TLS 
+  was configured with a self-signed certificate. A re-scan confirmed 
+  findings dropped from 8 to 2, both expected and explained (a 
+  hostname/certificate-name mismatch inherent to using a self-signed cert 
+  without real DNS, and a minor nginx version-string flag).
+
 - **wazuh and OPNsense:** neither was attack-tested directly in this 
   project. Wazuh served purely as the detection layer; OPNsense's 
   segmentation rules were built and verified (see 
@@ -96,13 +100,11 @@ but it does mean the lab is not uniformly hardened:
   etc.) wasn't in scope here.
 
 **Natural next steps**, in rough priority order:
-1. Harden dmz-web: update nginx, add the missing security headers, move SSH 
-   to key-only auth there too
-2. Attack-test the Wazuh and OPNsense hosts themselves, not just the 
+
+1. Attack-test the Wazuh and OPNsense hosts themselves, not just the 
    endpoints they protect
-3. Build the planned Windows Server / Active Directory VM, to extend the 
-   lab beyond Linux-only targets
-4. Use the attack data already generated here (Nmap, Hydra, Nikto traffic 
+   
+3. Use the attack data already generated here (Nmap, Hydra, Nikto traffic 
    and the resulting Wazuh alerts) as a labeled dataset for a follow-up 
    machine learning project comparing rule-based detection against an 
    ML-based classifier
