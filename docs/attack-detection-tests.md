@@ -418,10 +418,15 @@ matched the logtest behavior exactly.
 |---|---|---|---|---|---|
 | Nmap scan (-sV -A) | ubuntu-srv | T1046 | No (blocked upstream by OPNsense) | N/A | Custom rule built (Test 4), detects via ufw logs, T1046 tagged |
 | SSH brute force (Hydra) | ubuntu-srv | T1110.001, T1021.004 | Yes, auto-tagged | SSH key-only auth + fail2ban | Brute force impossible (no password to guess); repeated probing detected and auto-banned by fail2ban, surfaced in Wazuh as T1110 |
-| Web scan (Nikto) | dmz-web | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes, across 8+ rule types | nginx updated (1.24.0 → 1.30.8); 5 security headers added | Nikto findings reduced from 8 to 2 (remaining: HSTS, which requires HTTPS not yet configured; a minor version-string flag) |
+| Web scan (Nikto) | dmz-web | T1595.002, T1059, T1059.007, T1190, T1210, T1055, T1083 | Yes, across 8+ rule types | nginx updated (1.24.0 → 1.30.8); HTTPS/TLS configured; all 6 security headers added including HSTS | Nikto findings reduced from 8 to 2, both expected (self-signed cert hostname mismatch, minor version-string flag) |
 
-All three targets were tested, all three were detected or explained, and two 
-of the three were actively hardened based on their findings (dmz-web's web 
-server and ubuntu-srv's SSH service). The one remaining gap, OPNsense and 
-Wazuh themselves not being attack-tested, plus HTTPS/TLS not yet configured 
-on dmz-web, are tracked in the README's Known Gaps section.
+All three targets were attacked, detected or explained, and hardened based 
+on their findings. ubuntu-srv's SSH vulnerability was eliminated outright 
+(key-only auth) with fail2ban and a custom Wazuh rule restoring detection 
+for connection probing. dmz-web's web server was updated and fully 
+header-hardened, including adding HTTPS/TLS specifically to enable HSTS, 
+a change that also surfaced a real nginx configuration gotcha (add_header 
+inheritance breaking when overridden in a more specific block), documented 
+above. The remaining gaps, OPNsense and Wazuh not being attack-tested 
+themselves, are tracked in the README's Known Gaps section as deliberate, 
+deferred future work.
